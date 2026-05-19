@@ -1,4 +1,5 @@
-import { Controller, Post, Body, Get, Param, Query, ValidationPipe, UnauthorizedException } from '@nestjs/common';
+import { Controller, Post, Body, Get, Param, Query, ValidationPipe, UnauthorizedException, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { ChatbotService } from '../services/chatbot.service';
 import { RetrievalService } from '../services/retrieval.service';
@@ -29,6 +30,39 @@ export class ChatbotController {
       collectionName,
       dto.topK,
     );
+  }
+
+  /**
+   * POST /api/chat/stream
+   * SSE streaming chatbot endpoint - RAG-powered Q&A with token-by-token streaming
+   */
+  @Post('chat/stream')
+  async chatStream(
+    @Body(ValidationPipe) dto: ChatQueryDto,
+    @Res() res: Response,
+  ) {
+    const collectionName = dto.collectionName || dto.businessId;
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    try {
+      for await (const event of this.chatbotService.chatStream(
+        dto.query,
+        dto.businessId,
+        collectionName,
+        dto.topK,
+      )) {
+        res.write(`event: ${event.event}\ndata: ${event.data}\n\n`);
+      }
+    } catch (error) {
+      res.write(`event: error\ndata: ${JSON.stringify({ message: 'Stream failed' })}\n\n`);
+    } finally {
+      res.end();
+    }
   }
 
   /**
