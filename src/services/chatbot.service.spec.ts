@@ -128,6 +128,44 @@ describe('ChatbotService', () => {
       );
     });
 
+    // gpt-6-luna answers 400 to each of these.
+    it.each(['chat', 'chatStream'] as const)(
+      '%s sends no parameter newer models reject',
+      async (method) => {
+        mockRetrievalService.retrieveRelevantChunks.mockResolvedValue({
+          chunks: [
+            { text: 'Content', metadata: { source: 'doc.md' }, score: 0.9 },
+          ],
+          query: 'test',
+          totalRetrieved: 1,
+          processingTime: 100,
+        });
+
+        if (method === 'chat') {
+          mockOpenAiCreate.mockResolvedValue({
+            choices: [{ finish_reason: 'stop', message: { content: 'Hi' } }],
+          });
+          await service.chat('test', 'crm', 'crm');
+        } else {
+          mockOpenAiCreate.mockResolvedValue({
+            [Symbol.asyncIterator]: async function* () {
+              await Promise.resolve();
+              yield { choices: [{ delta: { content: 'Hi' } }] };
+            },
+          });
+          await collectEvents(service.chatStream('test', 'crm', 'crm'));
+        }
+
+        const [[request]] = mockOpenAiCreate.mock.calls as [
+          Record<string, unknown>,
+        ][];
+        expect(request.max_completion_tokens).toBeGreaterThan(0);
+        for (const rejected of ['max_tokens', 'temperature', 'top_p', 'stop']) {
+          expect(request).not.toHaveProperty(rejected);
+        }
+      },
+    );
+
     it('emits error event on OpenAI failure', async () => {
       mockRetrievalService.retrieveRelevantChunks.mockResolvedValue({
         chunks: [
