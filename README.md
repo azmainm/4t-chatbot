@@ -21,7 +21,7 @@ The system consists of two main parts:
 
 - **NestJS**: Backend framework
 - **MongoDB Atlas**: Document + vector storage with vector search index
-- **OpenAI**: Embeddings (`text-embedding-3-small`) and chat (`gpt-4o-mini`)
+- **OpenAI**: Embeddings (`text-embedding-3-small`) and chat (`gpt-6-luna` by default; set `OPENAI_CHAT_MODEL` to override)
 - **LangChain**: RAG orchestration utilities
 - **TypeScript**: Type-safe development
 
