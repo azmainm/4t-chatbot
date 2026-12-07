@@ -66,6 +66,22 @@ PORT=3000
 - MongoDB URI must include `/chatbot` database suffix
 - Use `FOURT_OPENAI_API_KEY` (or `4T_OPENAI_API_KEY` locally) for 4Trades businesses
 
+### Service key (private knowledge bases)
+
+The CRM's help articles (business `crm`) are private. Requests for them need
+the header `x-chatbot-key` with the shared service key; `/api/retrieve` and
+`/api/stats` always need it. Public website bots (for example `fourtrades`)
+stay open. `/api/reindex` keeps its own `CHATBOT_REINDEX_KEY` and is refused
+when that key is not set.
+
+```env
+CHATBOT_SERVICE_KEY=a-long-random-secret          # same value as the CRM backend's CHATBOT_SERVICE_KEY
+CHATBOT_PROTECTED_BUSINESSES=crm                  # optional, comma-separated; default crm
+CHATBOT_REINDEX_KEY=another-long-random-secret
+```
+
+With no `CHATBOT_SERVICE_KEY`, every protected request is refused (401).
+
 ### Vector Search Index
 
 Ensure your MongoDB collection has a vector search index named `vector_index`:
