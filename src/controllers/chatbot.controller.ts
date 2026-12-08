@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Get, Param, Query, ValidationPipe, UnauthorizedException, Res } from '@nestjs/common';
+import { Controller, Post, Body, Get, Param, ValidationPipe, UnauthorizedException, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { ChatbotService } from '../services/chatbot.service';
@@ -6,7 +6,14 @@ import { RetrievalService } from '../services/retrieval.service';
 import { ReindexService } from '../services/reindex.service';
 import { ChatQueryDto, RetrieveDto } from '../common/dto/chat.dto';
 import { ReindexDto } from '../common/dto/reindex.dto';
+import { ServiceKeyGuard } from '../common/guards/service-key.guard';
+import { RequireServiceKey } from '../common/guards/service-key.decorator';
 
+/**
+ * Chat routes for a protected business (the CRM's help articles) need the
+ * service key, and retrieve and stats always do; see ServiceKeyGuard. Public
+ * website bots stay open. Reindex keeps its own key; health is open.
+ */
 @Controller('api')
 export class ChatbotController {
   constructor(
@@ -21,6 +28,7 @@ export class ChatbotController {
    * Main chatbot endpoint - RAG-powered Q&A
    */
   @Post('chat')
+  @UseGuards(ServiceKeyGuard)
   async chat(@Body(ValidationPipe) dto: ChatQueryDto) {
     const collectionName = dto.collectionName || dto.businessId;
     
@@ -37,6 +45,7 @@ export class ChatbotController {
    * SSE streaming chatbot endpoint - RAG-powered Q&A with token-by-token streaming
    */
   @Post('chat/stream')
+  @UseGuards(ServiceKeyGuard)
   async chatStream(
     @Body(ValidationPipe) dto: ChatQueryDto,
     @Res() res: Response,
@@ -70,6 +79,8 @@ export class ChatbotController {
    * Direct retrieval endpoint - returns relevant chunks without generation
    */
   @Post('retrieve')
+  @UseGuards(ServiceKeyGuard)
+  @RequireServiceKey()
   async retrieve(@Body(ValidationPipe) dto: RetrieveDto) {
     const collectionName = dto.collectionName || dto.businessId;
     
@@ -86,6 +97,8 @@ export class ChatbotController {
    * Get collection statistics
    */
   @Get('stats/:businessId/:collectionName')
+  @UseGuards(ServiceKeyGuard)
+  @RequireServiceKey()
   async getStats(
     @Param('businessId') businessId: string,
     @Param('collectionName') collectionName: string,
@@ -96,12 +109,12 @@ export class ChatbotController {
   /**
    * POST /api/reindex
    * Re-embed and upsert document chunks for a business/collection.
-   * Protected by CHATBOT_REINDEX_KEY.
+   * Protected by CHATBOT_REINDEX_KEY; refused when that key is not set.
    */
   @Post('reindex')
   async reindex(@Body(ValidationPipe) dto: ReindexDto) {
     const expectedKey = this.configService.get<string>('CHATBOT_REINDEX_KEY');
-    if (expectedKey && dto.apiKey !== expectedKey) {
+    if (!expectedKey || dto.apiKey !== expectedKey) {
       throw new UnauthorizedException('Invalid reindex API key');
     }
 
