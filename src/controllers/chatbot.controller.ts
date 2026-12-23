@@ -1,4 +1,14 @@
-import { Controller, Post, Body, Get, Param, ValidationPipe, UnauthorizedException, Res, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  ValidationPipe,
+  UnauthorizedException,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { ChatbotService } from '../services/chatbot.service';
@@ -7,6 +17,10 @@ import { ReindexService } from '../services/reindex.service';
 import { ChatQueryDto, RetrieveDto } from '../common/dto/chat.dto';
 import { ReindexDto } from '../common/dto/reindex.dto';
 import { ServiceKeyGuard } from '../common/guards/service-key.guard';
+import {
+  PublicRateLimitGuard,
+  keysMatch,
+} from '../common/guards/public-rate-limit.guard';
 import { RequireServiceKey } from '../common/guards/service-key.decorator';
 
 /**
@@ -28,10 +42,10 @@ export class ChatbotController {
    * Main chatbot endpoint - RAG-powered Q&A
    */
   @Post('chat')
-  @UseGuards(ServiceKeyGuard)
+  @UseGuards(ServiceKeyGuard, PublicRateLimitGuard)
   async chat(@Body(ValidationPipe) dto: ChatQueryDto) {
     const collectionName = dto.collectionName || dto.businessId;
-    
+
     return await this.chatbotService.chat(
       dto.query,
       dto.businessId,
@@ -45,7 +59,7 @@ export class ChatbotController {
    * SSE streaming chatbot endpoint - RAG-powered Q&A with token-by-token streaming
    */
   @Post('chat/stream')
-  @UseGuards(ServiceKeyGuard)
+  @UseGuards(ServiceKeyGuard, PublicRateLimitGuard)
   async chatStream(
     @Body(ValidationPipe) dto: ChatQueryDto,
     @Res() res: Response,
@@ -68,7 +82,9 @@ export class ChatbotController {
         res.write(`event: ${event.event}\ndata: ${event.data}\n\n`);
       }
     } catch (error) {
-      res.write(`event: error\ndata: ${JSON.stringify({ message: 'Stream failed' })}\n\n`);
+      res.write(
+        `event: error\ndata: ${JSON.stringify({ message: 'Stream failed' })}\n\n`,
+      );
     } finally {
       res.end();
     }
@@ -83,7 +99,7 @@ export class ChatbotController {
   @RequireServiceKey()
   async retrieve(@Body(ValidationPipe) dto: RetrieveDto) {
     const collectionName = dto.collectionName || dto.businessId;
-    
+
     return await this.retrievalService.retrieveRelevantChunks(
       dto.query,
       dto.businessId,
@@ -103,7 +119,10 @@ export class ChatbotController {
     @Param('businessId') businessId: string,
     @Param('collectionName') collectionName: string,
   ) {
-    return await this.retrievalService.getCollectionStats(collectionName, businessId);
+    return await this.retrievalService.getCollectionStats(
+      collectionName,
+      businessId,
+    );
   }
 
   /**
@@ -114,7 +133,11 @@ export class ChatbotController {
   @Post('reindex')
   async reindex(@Body(ValidationPipe) dto: ReindexDto) {
     const expectedKey = this.configService.get<string>('CHATBOT_REINDEX_KEY');
-    if (!expectedKey || dto.apiKey !== expectedKey) {
+    if (
+      !expectedKey ||
+      typeof dto.apiKey !== 'string' ||
+      !keysMatch(dto.apiKey, expectedKey)
+    ) {
       throw new UnauthorizedException('Invalid reindex API key');
     }
 
