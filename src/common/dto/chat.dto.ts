@@ -1,12 +1,26 @@
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, Max } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsNumber,
+  Min,
+  Max,
+  MaxLength,
+} from 'class-validator';
+
+/** Longest question accepted; the CRM's own limit is 3,000 characters. */
+export const MAX_QUERY_LENGTH = 4000;
+const MAX_NAME_LENGTH = 100;
 
 export class ChatQueryDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(MAX_QUERY_LENGTH)
   query: string;
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(MAX_NAME_LENGTH)
   businessId: string;
 
   @IsOptional()
@@ -17,16 +31,19 @@ export class ChatQueryDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(MAX_NAME_LENGTH)
   collectionName?: string;
 }
 
 export class RetrieveDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(MAX_QUERY_LENGTH)
   query: string;
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(MAX_NAME_LENGTH)
   businessId: string;
 
   @IsOptional()
@@ -37,5 +54,6 @@ export class RetrieveDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(MAX_NAME_LENGTH)
   collectionName?: string;
 }
